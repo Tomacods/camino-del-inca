@@ -10,6 +10,7 @@ use App\Models\Pago;
 use App\Models\Reserva;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\SendQueuedMailable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -37,7 +38,7 @@ class NotificarClienteTest extends TestCase
         $this->travelTo('2026-10-14 12:00:00');
     }
 
-    /* --------------------------- Los nueve tipos ------------------------------ */
+    /* --------------------------- Los diez tipos ------------------------------- */
 
     public function test_primera_compra_lleva_el_numero_de_reserva_y_el_comprobante(): void
     {
@@ -133,7 +134,7 @@ class NotificarClienteTest extends TestCase
     }
 
     #[DataProvider('tiposSinComprobante')]
-    public function test_los_otros_siete_tipos_no_adjuntan_un_pdf(TipoNotificacion $tipoNotificacion): void
+    public function test_los_otros_ocho_tipos_no_adjuntan_un_pdf(TipoNotificacion $tipoNotificacion): void
     {
         Mail::fake();
 
@@ -155,6 +156,7 @@ class NotificarClienteTest extends TestCase
             'Etapa Final' => [TipoNotificacion::EtapaFinal],
             'Cancelación por Falta de Permisos' => [TipoNotificacion::CancelacionFaltaPermisos],
             'Reprogramación de Reserva' => [TipoNotificacion::Reprogramacion],
+            'Modificación de Reserva' => [TipoNotificacion::Modificacion],
         ];
     }
 
@@ -423,6 +425,36 @@ class NotificarClienteTest extends TestCase
         ]);
     }
 
+    // CU-20 invoca la notificación después de cambiar la fecha, con la reserva ya en «Pendiente» en la nueva salida, y le
+    // pasa la fecha anterior, que la base no guarda. 000124-7 está así: «Pendiente», con tres integrantes y salida el
+    // 18/01/2027.
+    public function test_modificacion_informa_la_fecha_anterior_la_nueva_el_estado_y_la_nueva_fecha_limite(): void
+    {
+        Mail::fake();
+
+        $this->assertTrue(Reserva::notificarCliente(TipoNotificacion::Modificacion, '000124-7', fechaSalidaAnterior: Carbon::parse('2027-02-01')));
+
+        $correo = $this->correoEnviado(TipoNotificacion::Modificacion, 'lucia.fernandez@mail.com');
+        $correo->assertHasSubject('Tu reserva 000124-7 fue modificada');
+        $correo->assertSeeInOrderInHtml([
+            'Cambiaste la fecha de tu reserva', '000124-7', 'la salida pasó del', '01/02/2027', 'al', '18/01/2027',
+            'La reserva volvió a', '«Pendiente»', 'los permisos de ingreso al Camino Inca de todos los integrantes',
+            'La nueva fecha límite de confirmación es el', '18/12/2026 a las 23:59',
+        ]);
+    }
+
+    // Sin la fecha anterior (no la pasó quien invocó), el correo igual sale, con la nueva fecha.
+    public function test_modificacion_sin_la_fecha_anterior_informa_solo_la_nueva(): void
+    {
+        Mail::fake();
+
+        $this->assertTrue(Reserva::notificarCliente(TipoNotificacion::Modificacion, '000124-7'));
+
+        $correo = $this->correoEnviado(TipoNotificacion::Modificacion, 'lucia.fernandez@mail.com');
+        $correo->assertSeeInOrderInHtml(['la nueva fecha de salida es el', '18/01/2027']);
+        $correo->assertDontSeeInHtml('la salida pasó del');
+    }
+
     /* ----------------------------- Destinatario ------------------------------- */
 
     // El correo va sólo al titular. Los excursionistas no tienen correo en el esquema, y el de la reserva es el único.
@@ -430,7 +462,7 @@ class NotificarClienteTest extends TestCase
     {
         Mail::fake();
 
-        // 000123-5 está en «Sin Permiso», el único estado en que vale «Permisos Rechazados»: así salen los nueve tipos.
+        // 000123-5 está en «Sin Permiso», el único estado en que vale «Permisos Rechazados»: así salen los diez tipos.
         foreach (TipoNotificacion::cases() as $tipoNotificacion) {
             $this->assertTrue(Reserva::notificarCliente($tipoNotificacion, '000123-5'));
         }

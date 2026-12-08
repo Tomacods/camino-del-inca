@@ -7,7 +7,9 @@ use App\Enums\EstadoPermiso;
 use App\Enums\EstadoReserva;
 use App\Enums\EstadoSaldo;
 use App\Enums\Rol;
+use App\Enums\TipoNotificacion;
 use App\Enums\TipoPago;
+use App\Mail\NotificacionCliente;
 use App\Models\Excursion;
 use App\Models\Guia;
 use App\Models\Pago;
@@ -18,6 +20,8 @@ use App\Models\Usuario;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -344,6 +348,140 @@ class ModificarReservaTest extends TestCase
             ->assertSee('La reserva no admite modificación.')
             ->assertSee('Volver a mi reserva')
             ->assertDontSee('Elegí la nueva salida');
+    }
+
+    /* ------------------------ Correo de la modificación (CU-13) ------------------------ */
+
+    public function test_al_confirmar_se_envia_el_correo_de_modificacion_al_titular(): void
+    {
+        Mail::fake();
+        $this->darAcceso();
+
+        $this->abrirPantalla()
+            ->call('elegir', '2027-03-01')
+            ->call('confirmar')
+            ->assertSee('¡Excursión cambiada!');
+
+        Mail::assertQueuedCount(1);
+        $correo = $this->correoDeModificacion();
+        $correo->assertHasSubject('Tu reserva 000125-9 fue modificada');
+
+        // De qué fecha a qué fecha, que vuelve a «Pendiente» hasta validar los permisos de todos, la nueva fecha límite
+        // de confirmación (un mes antes de la nueva salida, a las 23:59) y, como debe el saldo, su nueva fecha límite.
+        $correo->assertSeeInOrderInHtml([
+            'la salida pasó del', '01/02/2027', 'al', '01/03/2027',
+            '«'.EstadoReserva::Pendiente->value.'»', 'los permisos de ingreso al Camino Inca de todos los integrantes',
+            'La nueva fecha límite de confirmación es el', '01/02/2027 a las 23:59',
+            'El saldo de', 'USD 750,00', 'ahora vence el', '01/02/2027 a las 23:59',
+        ]);
+    }
+
+    public function test_con_el_saldo_abonado_el_correo_no_habla_del_saldo(): void
+    {
+        Mail::fake();
+        $this->reserva->update(['estado_saldo' => EstadoSaldo::Abonado, 'fecha_limite_saldo' => null]);
+        Pago::registrarPago($this->reserva, 750, '2026-10-05 12:00:00', 'Tarjeta de crédito', TipoPago::Saldo);
+        $this->darAcceso();
+
+        $this->abrirPantalla()
+            ->call('elegir', '2027-03-01')
+            ->call('confirmar');
+
+        $this->correoDeModificacion()->assertDontSeeInHtml('ahora vence el');
+    }
+
+    public function test_con_un_solo_integrante_el_correo_habla_de_su_permiso(): void
+    {
+        Mail::fake();
+        $this->reserva->excursionistas()->first()->delete();
+        $this->darAcceso();
+
+        $this->abrirPantalla()
+            ->call('elegir', '2027-03-01')
+            ->call('confirmar');
+
+        $correo = $this->correoDeModificacion();
+        $correo->assertSeeInHtml('el permiso de ingreso al Camino Inca del integrante');
+        $correo->assertDontSeeInHtml('todos los integrantes');
+    }
+
+    public function test_si_otra_reserva_ocupa_el_ultimo_lugar_antes_de_confirmar_no_se_envia_ningun_correo(): void
+    {
+        Mail::fake();
+        $this->destino->update(['cupo' => 2]);
+        $this->darAcceso();
+
+        $pantalla = $this->abrirPantalla()->call('elegir', '2027-03-01');
+
+        $this->crearOtraReserva($this->destino, '000122-3', 'valentina.diaz@mail.com');
+        $pantalla->call('confirmar')->assertDontSee('¡Excursión cambiada!');
+
+        Mail::assertNothingQueued();
+        $this->assertNoCambio(EstadoReserva::Confirmada);
+    }
+
+    // La fecha anterior del correo es la de la salida de la que realmente se mueve la reserva: si entre que el cliente
+    // eligió el destino y confirmó, la reserva se cambió a otra salida (otra pestaña) y el administrador la volvió a
+    // confirmar, el correo habla de esa otra salida y no de la que vio la pantalla.
+    public function test_si_la_reserva_cambio_de_salida_antes_de_confirmar_el_correo_dice_la_salida_de_la_que_se_movio(): void
+    {
+        Mail::fake();
+        $otra = $this->crearExcursion('2027-04-05', 12);
+        $this->darAcceso();
+
+        $pantalla = $this->abrirPantalla()->call('elegir', '2027-03-01');
+
+        $this->reserva->update(['id_excursion' => $otra->id_excursion, 'estado' => EstadoReserva::Confirmada]);
+        $pantalla->call('confirmar')->assertSee('¡Excursión cambiada!');
+
+        $correo = $this->correoDeModificacion();
+        $correo->assertSeeInOrderInHtml(['la salida pasó del', '05/04/2027', 'al', '01/03/2027']);
+        $correo->assertDontSeeInHtml('01/02/2027 al');
+    }
+
+    // Lo mismo en el modelo, con la carrera que señaló la revisión: la instancia se leyó con la salida vieja y, antes del
+    // bloqueo, la fila ya apunta a otra. modificarExcursion() devuelve la fecha leída bajo el bloqueo.
+    public function test_modificar_devuelve_la_salida_leida_bajo_el_bloqueo_y_no_la_de_la_instancia(): void
+    {
+        $otra = $this->crearExcursion('2027-04-05', 12);
+        $leida = Reserva::with('excursion')->find($this->reserva->id_reserva);
+
+        Reserva::whereKey($this->reserva->id_reserva)->update(['id_excursion' => $otra->id_excursion]);
+
+        $fechaSalidaAnterior = $leida->modificarExcursion($this->destino);
+
+        $this->assertSame('2027-04-05', $fechaSalidaAnterior->toDateString());
+        $this->assertSame($this->destino->id_excursion, $leida->id_excursion);
+    }
+
+    // A8 de CU-13: si el correo no se puede poner en la cola, se anota y la modificación queda hecha.
+    public function test_si_el_correo_no_se_puede_enviar_la_modificacion_no_se_deshace(): void
+    {
+        config(['queue.default' => 'no-configurada']);
+        Log::spy();
+        $this->darAcceso();
+
+        $this->abrirPantalla()
+            ->call('elegir', '2027-03-01')
+            ->call('confirmar')
+            ->assertSee('¡Excursión cambiada!');
+
+        Log::shouldHaveReceived('error')->once()->withArgs(fn ($mensaje) => str_contains($mensaje, TipoNotificacion::Modificacion->value)
+            && str_contains($mensaje, '000125-9'));
+
+        $reserva = $this->reserva->fresh();
+        $this->assertSame(EstadoReserva::Pendiente, $reserva->estado);
+        $this->assertSame($this->destino->id_excursion, $reserva->id_excursion);
+    }
+
+    private function correoDeModificacion(): NotificacionCliente
+    {
+        $correos = Mail::queued(NotificacionCliente::class, fn (NotificacionCliente $correo) => $correo->tipo === TipoNotificacion::Modificacion
+            && $correo->hasTo('federico.rios@mail.com'));
+
+        $this->assertCount(1, $correos);
+
+        return $correos->first();
     }
 
     private function abrirPantalla()

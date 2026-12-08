@@ -1040,15 +1040,21 @@ class Reserva extends Model
     // cada caso de uso le pasa su control ($verificarAdmite), que se hace sobre $actual y lanza DomainException si la
     // reserva ya no admite el cambio: así no se toca nada.
     //
+    // Devuelve la fecha de salida de la que se movió la reserva, para el correo de CU-20 (la base no la guarda). Se toma
+    // de $actual, bajo el mismo candado que el cambio: si otra pestaña modificó la reserva y el administrador la volvió a
+    // confirmar después de que la pantalla la leyó, la salida de la que se mueve es la nueva y no la que vio la pantalla.
+    //
     // Cruce con CU-16: R-16 sólo cobra el saldo con la reserva «Confirmada». Si el cliente modifica con un cobro abierto
     // en Mercado Pago, ese pago queda sin registrar y la devolución es manual, con la agencia (decisión del grupo del
     // 13/09). No se bloquea la modificación porque la base no tiene dónde guardar el cobro abierto.
-    private function cambiarDeExcursionPendiente(Closure $verificarAdmite, Excursion $destino): void
+    private function cambiarDeExcursionPendiente(Closure $verificarAdmite, Excursion $destino): Carbon
     {
-        DB::transaction(function () use ($destino, $verificarAdmite) {
+        $fechaSalidaAnterior = DB::transaction(function () use ($destino, $verificarAdmite) {
             $actual = self::with('excursionistas')->lockForUpdate()->findOrFail($this->id_reserva);
 
             $verificarAdmite($actual);
+
+            $fechaSalidaAnterior = $actual->excursion->getFechaSalida()->copy();
 
             $destino = Excursion::lockForUpdate()->findOrFail($destino->id_excursion);
 
@@ -1069,15 +1075,20 @@ class Reserva extends Model
 
             $actual->fijarFechasLimite($destino->getFechaSalida());
             $actual->save();
+
+            return $fechaSalidaAnterior;
         });
 
         // Quien la llamó (la pantalla) ve la reserva como quedó.
         $this->refresh();
+
+        return $fechaSalidaAnterior;
     }
 
-    public function modificarExcursion(Excursion $destino): void
+    // Devuelve la fecha de salida anterior, para el correo (ver cambiarDeExcursionPendiente()).
+    public function modificarExcursion(Excursion $destino): Carbon
     {
-        $this->cambiarDeExcursionPendiente(function (self $actual) {
+        return $this->cambiarDeExcursionPendiente(function (self $actual) {
             if (! $actual->validarEstado([EstadoReserva::Confirmada])) {
                 throw new DomainException('La reserva no admite modificación.');
             }
@@ -1145,8 +1156,16 @@ class Reserva extends Model
     // $canceladaPorVencimiento sólo cuenta para «Cancelación por Falta de Permisos»: CU-26 la cancela al vencer la
     // fecha límite de confirmación (true) y CU-17, a pedido del cliente (false). No está en el DS-13: en la base las dos
     // cancelaciones quedan iguales, y la causa sólo la conoce quien cancela.
-    public static function notificarCliente(TipoNotificacion $tipoNotificacion, string $numeroReserva, bool $canceladaPorVencimiento = false): bool
-    {
+    //
+    // $fechaSalidaAnterior sólo cuenta para «Modificación de Reserva» (CU-20): el correo dice de qué fecha a qué fecha
+    // cambió la reserva. Cuando se notifica, la reserva ya está en la excursión nueva y la base no guarda la anterior:
+    // la conoce sólo la pantalla, que la lee antes de cambiar.
+    public static function notificarCliente(
+        TipoNotificacion $tipoNotificacion,
+        string $numeroReserva,
+        bool $canceladaPorVencimiento = false,
+        ?Carbon $fechaSalidaAnterior = null,
+    ): bool {
         try {
             $reserva = self::buscarReserva($numeroReserva);
 
@@ -1156,7 +1175,7 @@ class Reserva extends Model
                 return false;
             }
 
-            $reserva->notificar($tipoNotificacion, $canceladaPorVencimiento);
+            $reserva->notificar($tipoNotificacion, $canceladaPorVencimiento, $fechaSalidaAnterior);
 
             return true;
         } catch (Throwable $excepcion) {
@@ -1169,7 +1188,7 @@ class Reserva extends Model
 
     // Pasos 2 a 4: recupera los datos que dice el DS-13, arma el mensaje y lo envía. Todo lo que se calcula (montos,
     // saldo, integrantes sin permiso, porcentajes) se calcula acá y llega hecho al correo: la vista sólo lo muestra.
-    public function notificar(TipoNotificacion $tipoNotificacion, bool $canceladaPorVencimiento = false): void
+    public function notificar(TipoNotificacion $tipoNotificacion, bool $canceladaPorVencimiento = false, ?Carbon $fechaSalidaAnterior = null): void
     {
         $paquete = $this->excursion->paquete;
         $montoTotal = round($this->calcularMontoTotal(), 2);
@@ -1233,6 +1252,10 @@ class Reserva extends Model
             // Con CU-26 el correo da una sola causa, como dice el A7: venció el plazo de confirmación sin que la reserva
             // quedara confirmada. Vale igual para una «Pendiente» sin validar que para una «Sin Permiso» que no eligió.
             $datos['cancelada_por_vencimiento'] = $canceladaPorVencimiento;
+        }
+
+        if ($tipoNotificacion === TipoNotificacion::Modificacion) {
+            $datos['fecha_salida_anterior'] = $fechaSalidaAnterior;
         }
 
         $this->enviarCorreo($this->correo_electronico, $this->armarMensaje($tipoNotificacion, $datos));
