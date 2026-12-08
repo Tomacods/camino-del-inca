@@ -6,6 +6,7 @@ use App\Filament\Resources\Excursiones\Actions\IniciarRecorrido;
 use App\Filament\Resources\Excursiones\Actions\ReportarEtapa;
 use App\Filament\Resources\Excursiones\ExcursionResource;
 use App\Filament\Resources\Excursiones\Pages\ListarIntegrantesExcursion;
+use App\Filament\Resources\Excursiones\Pages\ListExcursiones;
 use App\Models\Excursion;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -25,16 +26,20 @@ class ExcursionesTable
                 'etapaActual',
                 'reservasConfirmadas.excursionistas',
             ]))
-            // Arriba de todo, la salida en curso: la que admite reportar etapa (CU-12, ver Excursion::scopeEnCursoPrimero()).
-            // Después, la que ya salió y todavía se puede iniciar (CU-11, ver Excursion::scopeSinIniciarPrimero()). Después,
-            // las salidas de hoy en adelante, de la más cercana a la más lejana, y al final las pasadas, de la más reciente a
-            // la más vieja. El primer CASE de abajo separa esos dos grupos; los otros dos ordenan cada uno.
-            ->defaultSort(fn (Builder $query) => $query
-                ->enCursoPrimero()
-                ->sinIniciarPrimero()
-                ->orderByRaw('CASE WHEN fecha_salida >= ? THEN 0 ELSE 1 END', [today()->toDateString()])
-                ->orderByRaw('CASE WHEN fecha_salida >= ? THEN fecha_salida END ASC', [today()->toDateString()])
-                ->orderByRaw('CASE WHEN fecha_salida < ? THEN fecha_salida END DESC', [today()->toDateString()]))
+            // El orden depende de la pestaña (ver ListExcursiones::getTabs()). Se decide acá y no en la pestaña porque
+            // Filament aplica este orden después del filtro de la pestaña.
+            // En «Activas», arriba de todo la salida en curso: la que admite reportar etapa (CU-12, ver
+            // Excursion::scopeEnCursoPrimero()). Después, la que ya salió y todavía se puede iniciar (CU-11, ver
+            // Excursion::scopeSinIniciarPrimero()). Después, las próximas, de la más cercana a la más lejana. Las que ya
+            // salieron son siempre de esos dos primeros grupos: las demás están en «Terminadas».
+            // En «Terminadas», de la más reciente a la más vieja.
+            // Filament pasa la página por el nombre del parámetro: tiene que llamarse $livewire.
+            ->defaultSort(fn (Builder $query, ListExcursiones $livewire) => $livewire->activeTab === ListExcursiones::PESTANA_TERMINADAS
+                ? $query->orderByDesc('fecha_salida')
+                : $query
+                    ->enCursoPrimero()
+                    ->sinIniciarPrimero()
+                    ->orderBy('fecha_salida'))
             ->columns([
                 TextColumn::make('paquete.nombre')
                     ->label('Paquete'),
@@ -65,8 +70,12 @@ class ExcursionesTable
                 IniciarRecorrido::accionIniciarRecorrido(),
                 ReportarEtapa::accionReportarEtapa(),
             ])
-            // A2: el guía todavía no tiene excursiones a su cargo.
-            ->emptyStateHeading('Todavía no tenés excursiones asignadas')
-            ->emptyStateDescription('Cuando tengas una salida a tu cargo, va a aparecer en esta lista.');
+            // A2 (en «Activas»): el guía todavía no tiene excursiones a su cargo, o ya terminaron todas.
+            ->emptyStateHeading(fn (ListExcursiones $livewire) => $livewire->activeTab === ListExcursiones::PESTANA_TERMINADAS
+                ? 'Todavía no terminó ninguna de tus excursiones'
+                : 'No tenés excursiones activas')
+            ->emptyStateDescription(fn (ListExcursiones $livewire) => $livewire->activeTab === ListExcursiones::PESTANA_TERMINADAS
+                ? 'Cuando reportes la etapa final de una salida o pase su último día, va a aparecer en esta lista.'
+                : 'Cuando tengas una salida a tu cargo, va a aparecer en esta lista. Las que ya terminaron están en «Terminadas».');
     }
 }
