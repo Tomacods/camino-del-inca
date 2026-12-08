@@ -152,7 +152,7 @@ new #[Title('Reprogramar reserva')] class extends Component
                 </div>
 
                 <dl class="divide-y divide-divisor text-[17px]">
-                    <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Paquete</dt><dd class="text-right">{{ $this->reserva->excursion->paquete->nombre }}</dd></div>
+                    <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Paquete</dt><dd class="text-right">{{ $this->reserva->getNombrePaquete() }}</dd></div>
                     <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Salida actual</dt><dd class="tabular-nums">{{ $this->reserva->excursion->getFechaSalida()->format('d/m/Y') }}</dd></div>
                     <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Integrantes</dt><dd class="tabular-nums">{{ $this->reserva->excursionistas->count() }}</dd></div>
                 </dl>

@@ -83,7 +83,7 @@ class ValidarPermisosReserva extends Page
         $this->record = $this->resolveRecord($record);
 
         $excursion = $this->record->excursion;
-        $this->nombrePaquete = $excursion->paquete->nombre;
+        $this->nombrePaquete = $this->record->getNombrePaquete();
         $this->fechaSalida = $excursion->fecha_salida->format('Y-m-d');
 
         $this->seleccionarReservaAValidar($this->record->numero_reserva);

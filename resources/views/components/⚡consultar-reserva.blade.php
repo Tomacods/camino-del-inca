@@ -159,7 +159,7 @@ new #[Title('Mi reserva')] class extends Component
                 </div>
 
                 <dl class="divide-y divide-divisor text-[17px]">
-                    <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Paquete</dt><dd class="text-right">{{ $reserva->excursion->paquete->nombre }}</dd></div>
+                    <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Paquete</dt><dd class="text-right">{{ $reserva->getNombrePaquete() }}</dd></div>
                     <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Salida</dt><dd class="tabular-nums">{{ $reserva->excursion->getFechaSalida()->format('d/m/Y') }}</dd></div>
                 </dl>
 

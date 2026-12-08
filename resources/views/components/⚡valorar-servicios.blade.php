@@ -126,7 +126,7 @@ new #[Title('Valorar servicios')] class extends Component
 
     @if ($this->reserva)
         <p class="mt-3 text-[17px] text-texto-secundario">
-            Reserva {{ $this->reserva->numero_reserva }} · {{ $this->reserva->excursion->paquete->nombre }}
+            Reserva {{ $this->reserva->numero_reserva }} · {{ $this->reserva->getNombrePaquete() }}
             · salida del {{ $this->reserva->excursion->fecha_salida->format('d/m/Y') }}
         </p>
 

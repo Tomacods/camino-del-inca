@@ -127,7 +127,7 @@ public function cancelarOperacion()
             <x-tarjeta titulo="Confirmar cancelación">
                 <dl class="divide-y divide-divisor text-[17px]">
                     <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Reserva</dt><dd class="font-semibold">{{ $this->reserva->numero_reserva }}</dd></div>
-                    <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Paquete</dt><dd class="text-right">{{ $this->reserva->excursion->paquete->nombre }}</dd></div>
+                    <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Paquete</dt><dd class="text-right">{{ $this->reserva->getNombrePaquete() }}</dd></div>
                     <div class="flex justify-between gap-4 py-3"><dt class="text-texto-secundario">Salida</dt><dd class="tabular-nums">{{ $this->reserva->excursion->getFechaSalida()->format('d/m/Y') }}</dd></div>
                     <div class="flex justify-between gap-4 py-3">
                         <dt class="font-semibold">Monto a reembolsar</dt>

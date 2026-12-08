@@ -834,6 +834,7 @@ class DatosDeVolumenSeeder extends Seeder
             'estado_saldo' => $situacion['pagos'] === self::PAGO_SENA ? EstadoSaldo::Adeudado : EstadoSaldo::Abonado,
             'noches_extra_antes' => $nochesExtraAntes,
             'noches_extra_despues' => $nochesExtra - $nochesExtraAntes,
+            'monto_total' => $montoTotal,
             // Como fijarFechasLimite(): la del saldo, sólo si se pagó la seña. Pagar después el saldo no la borra
             // (actualizarReserva()).
             'fecha_limite_saldo' => $situacion['pagos'] === self::PAGO_TOTAL ? null : $fechaLimite,
@@ -1133,6 +1134,9 @@ class DatosDeVolumenSeeder extends Seeder
                 'noches_extra_despues' => $reserva['noches_extra_despues'],
                 'fecha_limite_saldo' => $reserva['fecha_limite_saldo']?->toDateTimeString(),
                 'fecha_limite_confirmacion' => $reserva['fecha_limite_confirmacion']->toDateTimeString(),
+                // Lo que se compró queda fijo en la reserva, como en Reserva::fijarDatosDeCompra().
+                'nombre_paquete' => $this->paquetes[$this->excursiones[$reserva['excursion']]['paquete']]['nombre'],
+                'monto_total' => $reserva['monto_total'],
             ];
 
             foreach ($reserva['integrantes'] as $integrante) {

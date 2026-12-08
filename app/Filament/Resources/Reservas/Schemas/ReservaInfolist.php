@@ -26,7 +26,9 @@ class ReservaInfolist
                     TextEntry::make('estado_saldo')->label('Estado del saldo')
                         ->formatStateUsing(fn ($state) => self::texto($state)),
                     TextEntry::make('correo_electronico')->label('Correo del titular'),
-                    TextEntry::make('excursion.paquete.nombre')->label('Paquete'),
+                    // El paquete que se compró, aunque el administrador lo haya modificado después.
+                    TextEntry::make('nombre_paquete')->label('Paquete')
+                        ->state(fn (Reserva $record) => $record->getNombrePaquete()),
                     TextEntry::make('excursion.fecha_salida')->label('Salida')->date('d/m/Y'),
                     TextEntry::make('noches_extra_antes')->label('Noches extra antes'),
                     TextEntry::make('noches_extra_despues')->label('Noches extra después'),

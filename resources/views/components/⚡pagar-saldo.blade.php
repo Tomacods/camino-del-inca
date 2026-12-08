@@ -83,7 +83,7 @@ new #[Title('Pagar saldo')] class extends Component
 
         $datosPago = [
             // La fecha va con guiones: Mercado Pago saca las barras de la descripción, como en CU-15.
-            'descripcion' => $excursion->paquete->nombre.', salida '.$excursion->getFechaSalida()->format('d-m-Y')
+            'descripcion' => $reserva->getNombrePaquete().', salida '.$excursion->getFechaSalida()->format('d-m-Y')
                 .' (saldo de la reserva '.$reserva->numero_reserva.')',
             'referencia' => Pago::armarReferenciaSaldo($reserva->numero_reserva),
             'direccion_vuelta' => url('/mi-reserva/'.$reserva->numero_reserva.'/saldo-pagado'),
@@ -173,7 +173,7 @@ new #[Title('Pagar saldo')] class extends Component
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                     <dt class="text-texto-secundario">Paquete</dt>
-                    <dd class="text-right">{{ $reserva->excursion->paquete->nombre }}</dd>
+                    <dd class="text-right">{{ $reserva->getNombrePaquete() }}</dd>
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                     <dt class="text-texto-secundario">Salida</dt>
