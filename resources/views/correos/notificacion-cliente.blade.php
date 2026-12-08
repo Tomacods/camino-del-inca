@@ -1,4 +1,4 @@
-{{-- Correo de Notificar Cliente (CU-13). Una sola vista para los nueve tipos: lo común (los datos de la reserva y el botón
+{{-- Correo de Notificar Cliente (CU-13). Una sola vista para los diez tipos: lo común (los datos de la reserva y el botón
      a Mi reserva) va para todos, y en el medio, el bloque del tipo. Todo llega calculado desde Reserva::notificar(): la
      vista sólo lo muestra. HTML simple, con los estilos en cada etiqueta, porque los programas de correo no leen hojas
      de estilo. --}}
@@ -136,6 +136,26 @@
                     {{ count($datos['excursionistas']) === 1 ? 'el permiso de ingreso al Camino Inca del integrante' : 'los permisos de ingreso al Camino Inca de todos los integrantes' }}.
                 </p>
                 <p style="margin:0 0 24px">La nueva fecha límite de confirmación es el <strong>{{ $reserva['fecha_limite_confirmacion']->format('d/m/Y') }} a las {{ $reserva['fecha_limite_confirmacion']->format('H:i') }}</strong>.</p>
+                @break
+
+            @case(TipoNotificacion::Modificacion)
+                <p style="margin:0 0 16px">
+                    Cambiaste la fecha de tu reserva <strong>{{ $reserva['numero_reserva'] }}</strong>:
+                    @if ($datos['fecha_salida_anterior'] !== null)
+                        la salida pasó del {{ $datos['fecha_salida_anterior']->format('d/m/Y') }} al <strong>{{ $excursion['fecha_salida']->format('d/m/Y') }}</strong>.
+                    @else
+                        la nueva fecha de salida es el <strong>{{ $excursion['fecha_salida']->format('d/m/Y') }}</strong>.
+                    @endif
+                </p>
+                <p style="margin:0 0 16px">
+                    La reserva volvió a <strong>«{{ $reserva['estado']->value }}»</strong> hasta que validemos de nuevo
+                    {{ count($datos['excursionistas']) === 1 ? 'el permiso de ingreso al Camino Inca del integrante' : 'los permisos de ingreso al Camino Inca de todos los integrantes' }}
+                    para la nueva fecha.
+                </p>
+                <p style="margin:0 0 {{ $datos['saldo_por_pagar'] !== null ? '16px' : '24px' }}">La nueva fecha límite de confirmación es el <strong>{{ $reserva['fecha_limite_confirmacion']->format('d/m/Y') }} a las {{ $reserva['fecha_limite_confirmacion']->format('H:i') }}</strong>.</p>
+                @if ($datos['saldo_por_pagar'] !== null)
+                    <p style="margin:0 0 24px">El saldo de <strong>{{ $dolares($datos['saldo_por_pagar']['monto']) }}</strong> ahora vence el <strong>{{ $datos['saldo_por_pagar']['fecha_limite']->format('d/m/Y') }} a las {{ $datos['saldo_por_pagar']['fecha_limite']->format('H:i') }}</strong>.</p>
+                @endif
                 @break
         @endswitch
 

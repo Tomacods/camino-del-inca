@@ -1145,8 +1145,16 @@ class Reserva extends Model
     // $canceladaPorVencimiento sólo cuenta para «Cancelación por Falta de Permisos»: CU-26 la cancela al vencer la
     // fecha límite de confirmación (true) y CU-17, a pedido del cliente (false). No está en el DS-13: en la base las dos
     // cancelaciones quedan iguales, y la causa sólo la conoce quien cancela.
-    public static function notificarCliente(TipoNotificacion $tipoNotificacion, string $numeroReserva, bool $canceladaPorVencimiento = false): bool
-    {
+    //
+    // $fechaSalidaAnterior sólo cuenta para «Modificación de Reserva» (CU-20): el correo dice de qué fecha a qué fecha
+    // cambió la reserva. Cuando se notifica, la reserva ya está en la excursión nueva y la base no guarda la anterior:
+    // la conoce sólo la pantalla, que la lee antes de cambiar.
+    public static function notificarCliente(
+        TipoNotificacion $tipoNotificacion,
+        string $numeroReserva,
+        bool $canceladaPorVencimiento = false,
+        ?Carbon $fechaSalidaAnterior = null,
+    ): bool {
         try {
             $reserva = self::buscarReserva($numeroReserva);
 
@@ -1156,7 +1164,7 @@ class Reserva extends Model
                 return false;
             }
 
-            $reserva->notificar($tipoNotificacion, $canceladaPorVencimiento);
+            $reserva->notificar($tipoNotificacion, $canceladaPorVencimiento, $fechaSalidaAnterior);
 
             return true;
         } catch (Throwable $excepcion) {
@@ -1169,7 +1177,7 @@ class Reserva extends Model
 
     // Pasos 2 a 4: recupera los datos que dice el DS-13, arma el mensaje y lo envía. Todo lo que se calcula (montos,
     // saldo, integrantes sin permiso, porcentajes) se calcula acá y llega hecho al correo: la vista sólo lo muestra.
-    public function notificar(TipoNotificacion $tipoNotificacion, bool $canceladaPorVencimiento = false): void
+    public function notificar(TipoNotificacion $tipoNotificacion, bool $canceladaPorVencimiento = false, ?Carbon $fechaSalidaAnterior = null): void
     {
         $paquete = $this->excursion->paquete;
         $montoTotal = round($this->calcularMontoTotal(), 2);
@@ -1233,6 +1241,10 @@ class Reserva extends Model
             // Con CU-26 el correo da una sola causa, como dice el A7: venció el plazo de confirmación sin que la reserva
             // quedara confirmada. Vale igual para una «Pendiente» sin validar que para una «Sin Permiso» que no eligió.
             $datos['cancelada_por_vencimiento'] = $canceladaPorVencimiento;
+        }
+
+        if ($tipoNotificacion === TipoNotificacion::Modificacion) {
+            $datos['fecha_salida_anterior'] = $fechaSalidaAnterior;
         }
 
         $this->enviarCorreo($this->correo_electronico, $this->armarMensaje($tipoNotificacion, $datos));

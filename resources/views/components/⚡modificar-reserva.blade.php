@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TipoNotificacion;
 use App\Models\Reserva;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
@@ -104,7 +105,13 @@ new #[Title('Cambiar de excursión')] class extends Component
 
         try {
             $cambio = $this->reserva->elegirExcursionDestino(Carbon::parse($this->fechaDestino));
+            // El correo dice de qué fecha a qué fecha cambió: la anterior se lee antes de cambiar, porque la base no la
+            // guarda.
+            $fechaSalidaAnterior = $this->reserva->excursion->getFechaSalida()->copy();
             $this->reserva->modificarExcursion($cambio['destino']);
+            // Después de guardar y fuera de la transacción de modificarExcursion(): si el correo falla,
+            // notificarCliente() lo anota y la modificación queda igual (A8 de CU-13).
+            Reserva::notificarCliente(TipoNotificacion::Modificacion, $this->reserva->numero_reserva, fechaSalidaAnterior: $fechaSalidaAnterior);
             $this->paso = 4;
         } catch (\DomainException $e) {
             $this->mostrarError($e);
