@@ -105,10 +105,9 @@ new #[Title('Cambiar de excursión')] class extends Component
 
         try {
             $cambio = $this->reserva->elegirExcursionDestino(Carbon::parse($this->fechaDestino));
-            // El correo dice de qué fecha a qué fecha cambió: la anterior se lee antes de cambiar, porque la base no la
-            // guarda.
-            $fechaSalidaAnterior = $this->reserva->excursion->getFechaSalida()->copy();
-            $this->reserva->modificarExcursion($cambio['destino']);
+            // El correo dice de qué fecha a qué fecha cambió. La anterior la devuelve modificarExcursion(), que la lee
+            // con la reserva bloqueada: la que tiene la pantalla pudo cambiar mientras tanto.
+            $fechaSalidaAnterior = $this->reserva->modificarExcursion($cambio['destino']);
             // Después de guardar y fuera de la transacción de modificarExcursion(): si el correo falla,
             // notificarCliente() lo anota y la modificación queda igual (A8 de CU-13).
             Reserva::notificarCliente(TipoNotificacion::Modificacion, $this->reserva->numero_reserva, fechaSalidaAnterior: $fechaSalidaAnterior);

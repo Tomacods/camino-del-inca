@@ -1040,15 +1040,21 @@ class Reserva extends Model
     // cada caso de uso le pasa su control ($verificarAdmite), que se hace sobre $actual y lanza DomainException si la
     // reserva ya no admite el cambio: así no se toca nada.
     //
+    // Devuelve la fecha de salida de la que se movió la reserva, para el correo de CU-20 (la base no la guarda). Se toma
+    // de $actual, bajo el mismo candado que el cambio: si otra pestaña modificó la reserva y el administrador la volvió a
+    // confirmar después de que la pantalla la leyó, la salida de la que se mueve es la nueva y no la que vio la pantalla.
+    //
     // Cruce con CU-16: R-16 sólo cobra el saldo con la reserva «Confirmada». Si el cliente modifica con un cobro abierto
     // en Mercado Pago, ese pago queda sin registrar y la devolución es manual, con la agencia (decisión del grupo del
     // 13/09). No se bloquea la modificación porque la base no tiene dónde guardar el cobro abierto.
-    private function cambiarDeExcursionPendiente(Closure $verificarAdmite, Excursion $destino): void
+    private function cambiarDeExcursionPendiente(Closure $verificarAdmite, Excursion $destino): Carbon
     {
-        DB::transaction(function () use ($destino, $verificarAdmite) {
+        $fechaSalidaAnterior = DB::transaction(function () use ($destino, $verificarAdmite) {
             $actual = self::with('excursionistas')->lockForUpdate()->findOrFail($this->id_reserva);
 
             $verificarAdmite($actual);
+
+            $fechaSalidaAnterior = $actual->excursion->getFechaSalida()->copy();
 
             $destino = Excursion::lockForUpdate()->findOrFail($destino->id_excursion);
 
@@ -1069,15 +1075,20 @@ class Reserva extends Model
 
             $actual->fijarFechasLimite($destino->getFechaSalida());
             $actual->save();
+
+            return $fechaSalidaAnterior;
         });
 
         // Quien la llamó (la pantalla) ve la reserva como quedó.
         $this->refresh();
+
+        return $fechaSalidaAnterior;
     }
 
-    public function modificarExcursion(Excursion $destino): void
+    // Devuelve la fecha de salida anterior, para el correo (ver cambiarDeExcursionPendiente()).
+    public function modificarExcursion(Excursion $destino): Carbon
     {
-        $this->cambiarDeExcursionPendiente(function (self $actual) {
+        return $this->cambiarDeExcursionPendiente(function (self $actual) {
             if (! $actual->validarEstado([EstadoReserva::Confirmada])) {
                 throw new DomainException('La reserva no admite modificación.');
             }
