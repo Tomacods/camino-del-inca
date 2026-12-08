@@ -139,8 +139,8 @@ class ReportarEtapaTest extends TestCase
             ->assertTableColumnStateSet('etapaActual.nombre', 'Wayllabamba', $this->excursionEnCurso);
     }
 
-    // Paso 1: la salida en curso va primera aunque haya salido hace dos días. Una que ya reportó la etapa final vuelve con
-    // las pasadas.
+    // Paso 1: la salida en curso va primera aunque haya salido hace dos días. Una que ya reportó la etapa final pasa a
+    // «Terminadas».
     public function test_la_salida_en_curso_aparece_antes_que_las_futuras(): void
     {
         $this->reportarHasta(2);
@@ -152,7 +152,11 @@ class ReportarEtapaTest extends TestCase
 
         // La sin iniciar salió el lunes y todavía se puede iniciar: va después de la que está en curso (ver
         // IniciarRecorridoTest).
-        $this->listado()->assertCanSeeTableRecords([$this->excursionEnCurso, $this->excursionSinIniciar, $futura, $terminada], inOrder: true);
+        $this->listado()
+            ->assertCanSeeTableRecords([$this->excursionEnCurso, $this->excursionSinIniciar, $futura], inOrder: true)
+            ->assertCanNotSeeTableRecords([$terminada])
+            ->set('activeTab', ListExcursiones::PESTANA_TERMINADAS)
+            ->assertCanSeeTableRecords([$terminada]);
     }
 
     // Recién iniciada, sin ninguna etapa reportada, también está en curso.

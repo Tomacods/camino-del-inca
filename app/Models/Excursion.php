@@ -389,17 +389,63 @@ class Excursion extends Model
         return $this->recorridoIniciado() && $this->obtenerSiguienteEtapa() !== null;
     }
 
-    // Paso 1: el guía elige la excursión en curso, así que «Mis excursiones» la muestra primera. Es la misma regla que
-    // admiteReporteEtapa(), escrita en SQL para ordenar: el recorrido se inició y falta la etapa final, porque todavía no
-    // se reportó ninguna o porque hay una etapa del mismo recorrido con un orden mayor que la actual. Con EXISTS y sin
-    // funciones propias de un motor, anda igual en PostgreSQL y en SQLite (las pruebas).
+    // Hay una etapa del mismo recorrido con un orden mayor que la etapa actual de la excursión.
+    private const SQL_HAY_ETAPA_POSTERIOR = 'EXISTS ('
+        .'SELECT 1 FROM etapa AS actual JOIN etapa AS posterior ON posterior.id_recorrido = actual.id_recorrido '
+        .'WHERE actual.id_etapa = excursion.id_etapa_actual AND posterior.orden > actual.orden)';
+
+    // La misma regla que admiteReporteEtapa(), escrita en SQL: el recorrido se inició y falta la etapa final, porque
+    // todavía no se reportó ninguna o porque hay una posterior a la actual. Con EXISTS y sin funciones propias de un
+    // motor, anda igual en PostgreSQL y en SQLite (las pruebas).
+    private const SQL_EN_CURSO = 'excursion.fecha_hora_inicio_recorrido IS NOT NULL AND ('
+        .'excursion.id_etapa_actual IS NULL OR '.self::SQL_HAY_ETAPA_POSTERIOR.')';
+
+    // La misma regla que esEtapaFinal(), escrita en SQL: hay una etapa reportada y no hay otra después.
+    private const SQL_ETAPA_FINAL = 'excursion.id_etapa_actual IS NOT NULL AND NOT '.self::SQL_HAY_ETAPA_POSTERIOR;
+
+    // Paso 1: el guía elige la excursión en curso, así que «Mis excursiones» la muestra primera.
     public function scopeEnCursoPrimero(Builder $consulta): Builder
     {
-        return $consulta->orderByRaw('CASE WHEN excursion.fecha_hora_inicio_recorrido IS NOT NULL AND ('
-            .'excursion.id_etapa_actual IS NULL OR EXISTS ('
-            .'SELECT 1 FROM etapa AS actual JOIN etapa AS posterior ON posterior.id_recorrido = actual.id_recorrido '
-            .'WHERE actual.id_etapa = excursion.id_etapa_actual AND posterior.orden > actual.orden'
-            .')) THEN 0 ELSE 1 END');
+        return $consulta->orderByRaw('CASE WHEN '.self::SQL_EN_CURSO.' THEN 0 ELSE 1 END');
+    }
+
+    // «Mis excursiones» separa las terminadas de las activas. Una excursión terminó si el guía reportó la etapa final o
+    // si ya pasó el último día del recorrido. Pero una que está en curso (se inició y falta la etapa final) sigue activa
+    // aunque haya pasado el último día: el guía todavía puede reportar la etapa final tarde (ver admiteReporteEtapa()) y
+    // la tiene que encontrar arriba de todo, como en el paso 1 de CU-12.
+    public function scopeTerminadas(Builder $consulta): Builder
+    {
+        $idsRecorridoVencido = self::buscarIdsRecorridoVencido($consulta);
+
+        return $consulta->where(fn (Builder $condicion) => self::condicionTerminada($condicion, $idsRecorridoVencido));
+    }
+
+    // Las que no terminaron: la misma condición negada, así cada excursión cae en una sola de las dos pestañas.
+    public function scopeActivas(Builder $consulta): Builder
+    {
+        $idsRecorridoVencido = self::buscarIdsRecorridoVencido($consulta);
+
+        return $consulta->whereNot(fn (Builder $condicion) => self::condicionTerminada($condicion, $idsRecorridoVencido));
+    }
+
+    private static function condicionTerminada(Builder $condicion, array $idsRecorridoVencido): void
+    {
+        $condicion->whereRaw('NOT ('.self::SQL_EN_CURSO.')')
+            ->where(fn (Builder $terminada) => $terminada->whereRaw(self::SQL_ETAPA_FINAL)
+                ->orWhereIn('excursion.id_excursion', $idsRecorridoVencido));
+    }
+
+    // El último día depende de la duración del recorrido, por eso se calcula acá y no en SQL, como en
+    // scopeSinIniciarPrimero(). Se buscan entre las excursiones de la consulta recibida (en el panel, las del guía), y
+    // sólo con el recorrido: las otras relaciones que pida la tabla no hacen falta para esta cuenta.
+    private static function buscarIdsRecorridoVencido(Builder $consulta): array
+    {
+        return (clone $consulta)
+            ->withOnly(['paquete.recorrido'])
+            ->get()
+            ->filter(fn (Excursion $excursion) => $excursion->getUltimoDiaRecorrido()->lessThan(today()))
+            ->pluck('id_excursion')
+            ->all();
     }
 
     // Paso 1 de Iniciar Recorrido (CU-11): la salida que el guía todavía tiene que iniciar va arriba, después de la que
