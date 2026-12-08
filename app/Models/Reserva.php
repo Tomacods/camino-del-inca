@@ -77,11 +77,14 @@ class Reserva extends Model
         'noches_extra_despues',
         'fecha_limite_saldo',
         'fecha_limite_confirmacion',
+        'nombre_paquete',
+        'monto_total',
     ];
 
     protected function casts(): array
     {
         return [
+            'monto_total' => 'decimal:2',
             'fecha_reserva' => 'datetime',
             'fecha_limite_saldo' => 'datetime',
             'fecha_limite_confirmacion' => 'datetime',
@@ -193,6 +196,8 @@ class Reserva extends Model
                     ]);
                 }
 
+                $reserva->fijarDatosDeCompra();
+
                 $monto = Pago::calcularMontoAPagar($reserva->calcularMontoTotal(), $tipoPago);
                 Pago::registrarPago($reserva, $monto, $ahora, $medioPago, $tipoPago);
 
@@ -269,7 +274,7 @@ class Reserva extends Model
                 'numero_reserva', 'correo_electronico', 'noches_extra_antes', 'noches_extra_despues',
             ]),
             'excursion' => [
-                'paquete' => $this->excursion->paquete->nombre,
+                'paquete' => $this->getNombrePaquete(),
                 'fecha_salida' => $this->excursion->getFechaSalida(),
             ],
             'paquete' => $this->excursion->paquete->getDatosComprobante(),
@@ -321,21 +326,41 @@ class Reserva extends Model
             ->first();
     }
 
-    // Una reserva «Finalizada» con el saldo «Abonado» ya viajó y está paga entera: su monto total es lo que pagó, y no se
-    // recalcula con los precios actuales del paquete, que se puede modificar porque R-02 sólo lo bloquea con reservas
-    // activas. Se mira el saldo porque finalizarReserva() no lo controla: si CU-22 no llegó a cancelarla, una finalizada
-    // puede quedar «Adeudado», y ahí se sigue calculando con el paquete para no esconder la deuda.
+    // El monto que quedó fijo al registrar la reserva (fijarDatosDeCompra()): el administrador puede modificar los
+    // precios del paquete después, porque R-02 sólo lo bloquea con reservas activas, y la reserva no cambia para atrás.
+    // Sin monto fijo (sólo las reservas que las pruebas arman a mano, sin pasar por el pago) se calcula con el paquete.
     public function calcularMontoTotal(): float
     {
-        if ($this->validarEstado([EstadoReserva::Finalizada]) && $this->estado_saldo === EstadoSaldo::Abonado) {
-            return $this->sumarPagos();
+        if ($this->monto_total !== null) {
+            return (float) $this->monto_total;
         }
 
+        return $this->calcularMontoSegunPaquete();
+    }
+
+    private function calcularMontoSegunPaquete(): float
+    {
         return $this->excursion->paquete->calcularMonto(
             $this->excursionistas->count(),
             $this->noches_extra_antes + $this->noches_extra_despues,
             $this->excursionistas->where('equipo_camping', true)->count(),
         );
+    }
+
+    // Lo que se compró queda fijo en la reserva, como un historial: el nombre del paquete y el monto total, con los
+    // integrantes y las noches extra de la reserva. Se fija al registrarla, con el primer pago (CU-15), después de crear
+    // los integrantes. CU-19 y CU-20 cambian de salida dentro del mismo paquete, así que no lo cambian.
+    public function fijarDatosDeCompra(): void
+    {
+        $this->nombre_paquete = $this->excursion->paquete->nombre;
+        $this->monto_total = $this->calcularMontoSegunPaquete();
+        $this->save();
+    }
+
+    // El nombre del paquete que se compró, aunque el administrador lo haya cambiado después.
+    public function getNombrePaquete(): string
+    {
+        return $this->nombre_paquete ?? $this->excursion->paquete->nombre;
     }
 
     public function getDetalle(): self
@@ -347,7 +372,7 @@ class Reserva extends Model
         ]);
     }
 
-    // Con una reserva «Finalizada» y el saldo «Abonado» da 0: su monto total es la suma de sus pagos.
+    // Con el monto fijo, una reserva paga entera da 0 aunque después cambien los precios del paquete.
     public function calcularSaldoPendiente(): float
     {
         return $this->calcularMontoTotal() - $this->sumarPagos();
@@ -1197,7 +1222,7 @@ class Reserva extends Model
         $datos = [
             'reserva' => $this->getDatos(),
             'excursion' => [
-                'paquete' => $paquete->nombre,
+                'paquete' => $this->getNombrePaquete(),
                 'fecha_salida' => $this->excursion->getFechaSalida(),
             ],
             // Del integrante, sólo lo que dice el DS-13: el documento no va en el correo.

@@ -160,5 +160,8 @@ class ReservaSeeder extends Seeder
                 $excursionista,
             );
         }
+
+        // Como Reserva::generarReserva(): lo que se compró queda fijo en la reserva.
+        $reserva->fijarDatosDeCompra();
     }
 }

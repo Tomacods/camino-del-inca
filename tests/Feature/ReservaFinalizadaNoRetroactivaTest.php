@@ -20,7 +20,8 @@ use Tests\TestCase;
 
 // Mejora 3 de la devolución del 18/11: modificar los precios de un paquete (CU-02) no cambia para atrás el monto de una
 // reserva que ya viajó. R-02 sólo bloquea la modificación con reservas activas, así que un paquete con reservas
-// «Finalizada» se puede modificar.
+// «Finalizada» se puede modificar. El monto queda fijo en la reserva al registrarla (Reserva::fijarDatosDeCompra(), ver
+// también ReservaHistorialPaqueteTest).
 class ReservaFinalizadaNoRetroactivaTest extends TestCase
 {
     use RefreshDatabase;
@@ -77,7 +78,7 @@ class ReservaFinalizadaNoRetroactivaTest extends TestCase
     }
 
     // Si CU-22 no llegó a cancelarla, una reserva puede finalizar con el saldo «Adeudado» (finalizarReserva() no lo
-    // controla). Ahí el monto sigue saliendo del paquete, para que se vea la deuda: con sólo la seña, el saldo es 1350.
+    // controla). La deuda se sigue viendo: con sólo la seña, el saldo es 1350.
     public function test_una_reserva_finalizada_con_saldo_adeudado_sigue_mostrando_la_deuda(): void
     {
         $reserva = $this->crearReserva('2026-09-07', EstadoReserva::Finalizada, EstadoSaldo::Adeudado, [1350]);
@@ -86,8 +87,8 @@ class ReservaFinalizadaNoRetroactivaTest extends TestCase
         $this->assertSame(1350.0, $reserva->calcularSaldoPendiente());
     }
 
-    // Una reserva activa sigue calculando con los precios del paquete: con la seña sola, el monto total es el del
-    // paquete y no lo pagado. Y el paquete no se puede modificar mientras la tenga (R-02).
+    // Una reserva activa: con la seña sola, el monto total es el de la compra y no lo pagado. Y el paquete no se puede
+    // modificar mientras la tenga (R-02).
     public function test_una_reserva_activa_sigue_calculando_con_los_precios_del_paquete(): void
     {
         $reserva = $this->crearReserva('2027-01-18', EstadoReserva::Confirmada, EstadoSaldo::Adeudado, [1350]);
@@ -143,6 +144,9 @@ class ReservaFinalizadaNoRetroactivaTest extends TestCase
                 'estado_permiso' => EstadoPermiso::Obtenido,
             ]);
         }
+
+        // Como Reserva::generarReserva(): lo que se compró queda fijo al registrarla.
+        $reserva->fijarDatosDeCompra();
 
         foreach ($pagos as $posicion => $monto) {
             $reserva->pagos()->create([

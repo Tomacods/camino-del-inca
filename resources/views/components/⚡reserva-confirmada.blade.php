@@ -229,7 +229,7 @@ new #[Title('Pago de la reserva')] class extends Component
             <dl class="divide-y divide-divisor text-[17px]">
                 <div class="flex justify-between gap-4 py-3">
                     <dt class="text-texto-secundario">Paquete</dt>
-                    <dd class="text-right">{{ $reserva->excursion->paquete->nombre }}</dd>
+                    <dd class="text-right">{{ $reserva->getNombrePaquete() }}</dd>
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                     <dt class="text-texto-secundario">Salida</dt>

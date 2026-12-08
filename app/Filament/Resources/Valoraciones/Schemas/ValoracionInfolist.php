@@ -46,6 +46,7 @@ class ValoracionInfolist
                     TextEntry::make('reserva.correo_electronico')->label('Correo del titular'),
                     TextEntry::make('integrantes')->label('Integrantes')
                         ->state(fn (Valoracion $record) => $record->reserva->excursionistas()->count()),
+                    // El nombre actual del paquete, como en la tabla de valoraciones: se agrupan por paquete.
                     TextEntry::make('reserva.excursion.paquete.nombre')->label('Paquete'),
                     TextEntry::make('reserva.excursion.paquete.recorrido.nombre')->label('Recorrido'),
                     TextEntry::make('reserva.excursion.fecha_salida')->label('Salida')->date('d/m/Y'),

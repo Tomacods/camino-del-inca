@@ -36,6 +36,8 @@ class ValoracionesTable
                 TextColumn::make('reserva.numero_reserva')
                     ->label('Reserva')
                     ->searchable(),
+                // El nombre actual del paquete y no el que quedó fijo en la reserva: el administrador agrupa las
+                // valoraciones por paquete, y las de antes y después de modificarlo son del mismo paquete.
                 TextColumn::make('reserva.excursion.paquete.nombre')
                     ->label('Paquete')
                     ->searchable(),

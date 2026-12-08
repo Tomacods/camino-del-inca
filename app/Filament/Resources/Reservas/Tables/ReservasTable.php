@@ -7,6 +7,7 @@ use App\Enums\TipoServicio;
 use App\Filament\Resources\Reservas\Pages\ValidarPermisosReserva;
 use App\Models\Guia;
 use App\Models\Paquete;
+use App\Models\Reserva;
 use App\Models\Servicio;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -29,8 +30,10 @@ class ReservasTable
                 TextColumn::make('correo_electronico')
                     ->label('Correo del titular')
                     ->searchable(),
-                TextColumn::make('excursion.paquete.nombre')
-                    ->label('Paquete'),
+                // El paquete que se compró, aunque el administrador lo haya modificado después (Reserva::fijarDatosDeCompra()).
+                TextColumn::make('nombre_paquete')
+                    ->label('Paquete')
+                    ->state(fn (Reserva $record) => $record->getNombrePaquete()),
                 TextColumn::make('excursion.fecha_salida')
                     ->label('Salida')
                     ->date('d/m/Y'),

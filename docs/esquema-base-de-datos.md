@@ -1,7 +1,8 @@
 # Esquema de la base de datos
 
 Las 15 tablas del **Documento de Normalización de Base de Datos** (Doc 6), con la corrección de la devolución del
-02/10: se eliminó `RETENCION_CUPO` y `EXCURSION` sumó `plazas_retenidas`.
+02/10: se eliminó `RETENCION_CUPO` y `EXCURSION` sumó `plazas_retenidas`. Desde el 08/12, `RESERVA` guarda también el
+nombre del paquete y el monto total de la compra (ver [reserva](#reserva)).
 
 Es la referencia para escribir las migraciones y los modelos en el TP5. **El documento manda:** si al programar hace
 falta cambiar una tabla, se cambia también el Doc 6.
@@ -21,7 +22,7 @@ Los nombres de las tablas figuran en mayúscula, como en el Doc 6; en la base va
 | PAQUETE | **id_paquete**, *id_recorrido*, nombre, precio_base, costo_noche_extra_cusco, costo_equipo_camping, cantidad_porteadores, estado, fecha_creacion |
 | PAQUETE_SERVICIO | ***id_paquete***, ***id_servicio*** |
 | EXCURSION | **id_excursion**, *id_paquete*, *id_guia*, *id_etapa_actual*, fecha_salida, cupo, plazas_retenidas, fecha_hora_inicio_recorrido |
-| RESERVA | **id_reserva**, *id_excursion*, numero_reserva, correo_electronico, fecha_reserva, estado, estado_saldo, noches_extra_antes, noches_extra_despues, fecha_limite_saldo, fecha_limite_confirmacion |
+| RESERVA | **id_reserva**, *id_excursion*, numero_reserva, correo_electronico, fecha_reserva, estado, estado_saldo, noches_extra_antes, noches_extra_despues, fecha_limite_saldo, fecha_limite_confirmacion, nombre_paquete, monto_total |
 | EXCURSIONISTA | **id_excursionista**, *id_reserva*, nombre, apellido, documento_pasaporte, equipo_camping, estado_permiso |
 | PAGO | **id_pago**, *id_reserva*, fecha, monto, tipo_pago, medio_pago |
 | COMPROBANTE | **id_comprobante**, *id_pago*, numero_comprobante, fecha_emision |
@@ -48,7 +49,8 @@ Una tabla se crea después de las tablas a las que referencia:
 Se calcula cada vez que se necesita, con un método del modelo; no se guarda:
 
 - **Cupo disponible** = `cupo` − plazas de las reservas "Pendiente", "Confirmada" o "Sin Permiso" − `plazas_retenidas`
-- Monto total de la reserva, saldo y porcentaje de devolución
+- Saldo y porcentaje de devolución. El monto total de la reserva sí se guarda (`reserva.monto_total`): es el de la
+  compra, no se recalcula
 - Cantidad de integrantes de la reserva
 - Promedio de valoraciones del paquete
 
@@ -204,6 +206,15 @@ Reserva grupal de una excursión.
 | `noches_extra_despues` | SMALLINT | No | Mayor o igual a 0 |
 | `fecha_limite_saldo` | TIMESTAMP | Sí | Nulo si se abonó el total. Si se pagó la seña, un mes antes de la fecha de salida, a las 23:59:59. Si la reserva pasa a «Confirmada» con menos de un mes de anticipación, 72 horas después de la notificación o el día anterior a la salida, lo que ocurra primero |
 | `fecha_limite_confirmacion` | TIMESTAMP | No | Un mes antes de la fecha de salida, a las 23:59:59. Si la reserva pasa a «Sin Permiso» con menos de un mes de anticipación, 72 horas después de la notificación o el día anterior a la salida, lo que ocurra primero |
+| `nombre_paquete` | VARCHAR(80) | Sí | El nombre del paquete al registrar la reserva (primer pago). No cambia si después se modifica el paquete |
+| `monto_total` | NUMERIC(10,2) | Sí | Lo que cuesta la reserva al registrarla (primer pago), con los precios del paquete de ese momento. No cambia si después se modifican los precios. CU-19 y CU-20 cambian de salida dentro del mismo paquete, así que tampoco lo cambian |
+
+`nombre_paquete` y `monto_total` son datos históricos de la compra, no una copia redundante del paquete: R-02 deja
+modificar un paquete cuyas reservas están canceladas o finalizadas, y la reserva tiene que seguir mostrando lo que se
+compró (pedido del 08/12). Dependen de la reserva, no del paquete, así que no rompen la tercera forma normal. Se
+agregaron con una migración nueva (`2026_12_08_000001_add_datos_de_compra_to_reserva_table`), que completó las reservas
+que ya estaban con el paquete como estaba ese día. Admiten nulo sólo porque la migración las agrega a una tabla con
+datos y las pruebas arman reservas sin pasar por el pago; toda reserva registrada por el sistema las tiene.
 
 ### excursionista
 
